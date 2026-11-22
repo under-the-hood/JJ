@@ -33,8 +33,14 @@ async def get_id(client):
     return response.json()["info"]["id"]
 
 
-def session_headers(client):
+def access_session_headers(client):
     return {
         "Cookie": f"access_token={client.cookies.get('access_token')}",
         "X-CSRF-TOKEN": client.cookies.get("csrf_access_token"),
+    }
+
+def refresh_session_headers(client):
+    return {
+        "Cookie": f"refresh_token={client.cookies.get('refresh_token')}",
+        "X-CSRF-TOKEN": client.cookies.get("csrf_refresh_token"),
     }

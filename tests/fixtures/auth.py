@@ -3,7 +3,7 @@ from sqlalchemy import select, update
 from app.backend.models.user import User
 
 
-async def get_token(client, role, email, session):
+async def register_and_login(client, role, email, session):
     reg_role = "tenant" if role == "admin" else role
 
     new_user = {
@@ -29,8 +29,4 @@ async def get_token(client, role, email, session):
         'password': new_user["password"]
     })
 
-    csrf_token = client.cookies.get("csrf_access_token")
-    if csrf_token:
-        client.headers["X-CSRF-TOKEN"] = csrf_token
-
-    return login_response.json().get("access_token")
+    client.headers["X-CSRF-TOKEN"] = client.cookies.get("csrf_access_token")

@@ -3,7 +3,9 @@ from datetime import timedelta
 import pytest
 
 from app.backend.core.auth import security
-from tests.fixtures.users import session_headers
+from tests.fixtures.users import access_session_headers
+from app.backend.core.auth import security
+from tests.fixtures.users import refresh_session_headers
 
 
 @pytest.mark.asyncio
@@ -41,8 +43,47 @@ async def test_login_with_nonexistent_email(client):
 
 
 @pytest.mark.asyncio
+async def test_refresh(applicant_client):
+    login = {
+        "email": "applicant_account@example.com",
+        "password": "12345678"
+    }
+
+    response = await applicant_client.post("/auth/login", json=login)
+    assert response.status_code == 200
+
+    data = response.json()
+    old_access_token = data["access token"]
+    old_access_token_payload = security._decode_token(old_access_token)
+    refresh_token = data["refresh token"]
+
+    refresh_payload = security._decode_token(refresh_token)
+    assert refresh_payload.type == "refresh"
+
+    response = await applicant_client.post("auth/refresh", headers=refresh_session_headers(applicant_client))
+    assert response.status_code == 200
+
+    new_access_token = response.json()["access token"]
+    new_access_token_payload = security._decode_token(new_access_token)
+
+    assert new_access_token_payload.jti != old_access_token_payload.jti
+
+
+@pytest.mark.asyncio
+async def test_refresh_access_token_works(applicant_client):
+    response = await applicant_client.get("/users/me")
+    assert response.status_code == 200
+
+    response = await applicant_client.post("/auth/refresh", headers=refresh_session_headers(applicant_client))
+    assert response.status_code == 200
+
+    response = await applicant_client.get("/users/me", headers=access_session_headers(applicant_client))
+    assert response.status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_logout_revokes_token(applicant_client, client):
-    headers = session_headers(applicant_client)
+    headers = access_session_headers(applicant_client)
 
     response = await applicant_client.get("/users/me", headers=headers)
     assert response.status_code == 200
@@ -56,7 +97,7 @@ async def test_logout_revokes_token(applicant_client, client):
 
 @pytest.mark.asyncio
 async def test_logout_twice(applicant_client):
-    old_token = {"Cookie": f"token={applicant_client.cookies.get('token')}"}
+    old_token = {"Cookie": f"access_token={applicant_client.cookies.get('token')}"}
 
     first_response = await applicant_client.post("auth/logout")
     assert first_response.status_code == 200
@@ -68,7 +109,7 @@ async def test_logout_twice(applicant_client):
 @pytest.mark.asyncio
 async def test_logout_with_invalid_token(applicant_client):
     token = {
-        "Cookie": "token=garbage"
+        "Cookie": "access_token=garbage"
     }
 
     response = await applicant_client.post("/auth/logout", headers=token)
@@ -79,7 +120,7 @@ async def test_logout_with_invalid_token(applicant_client):
 async def test_logout_with_expired_token(applicant_client):
     expired = security.create_access_token(uid="1", expiry=timedelta(seconds=-5))
     expired_token = {
-        "Cookie": f"token={expired}"
+        "Cookie": f"access_token={expired}"
     }
 
     response = await applicant_client.post("/auth/logout", headers=expired_token)

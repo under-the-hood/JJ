@@ -4,7 +4,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.main import app
-from tests.fixtures.auth import get_token
+from tests.fixtures.auth import register_and_login
 
 
 @asynccontextmanager
@@ -12,8 +12,7 @@ async def create_client(role: str, email: str, session):
     transport = ASGITransport(app=app)
 
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        token = await get_token(ac, role, email, session)
-        ac.headers["Authorization"] = f"Bearer {token}"
+        await register_and_login(ac, role, email, session)
 
         yield ac
 
