@@ -3,9 +3,7 @@ from datetime import timedelta
 import pytest
 
 from app.backend.core.auth import security
-from tests.fixtures.users import access_session_headers
-from app.backend.core.auth import security
-from tests.fixtures.users import refresh_session_headers
+from tests.fixtures.users import access_session_headers, refresh_session_headers
 
 
 @pytest.mark.asyncio
