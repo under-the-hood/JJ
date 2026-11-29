@@ -21,14 +21,14 @@ async def login(session: session_dep, data: Login, response: Response):
     access_token, refresh_token = await auth_service.login(session=session, data=data)
     security.set_access_cookies(access_token, response=response)
     security.set_refresh_cookies(refresh_token, response=response)
-    return {'message': 'Login succesfull', 'access token': access_token, "refresh token": refresh_token}
+    return {'message': 'Login succesfull'}
 
 
 @router.post("/refresh")
 async def refresh(response: Response, payload: TokenPayload = Depends(security.refresh_token_required), redis: Redis = Depends(get_redis)):
     access_token = await auth_service.refresh(payload=payload, redis=redis)
     security.set_access_cookies(access_token, response=response)
-    return {"access token": access_token}
+    return {"success": True}
 
 
 @router.post("/logout")

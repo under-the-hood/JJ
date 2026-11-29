@@ -51,21 +51,16 @@ async def test_refresh(applicant_client, valid_login_payload):
     response = await applicant_client.post("/auth/login", json=valid_login_payload)
     assert response.status_code == 200
 
-    data = response.json()
-    old_access_token = data["access token"]
-    old_access_token_payload = security._decode_token(old_access_token)
-    refresh_token = data["refresh token"]
-
-    refresh_payload = security._decode_token(refresh_token)
-    assert refresh_payload.type == "refresh"
+    old_access_token = security._decode_token(applicant_client.cookies.get("access_token"))
+    refresh_token = security._decode_token(applicant_client.cookies.get("refresh_token"))
+    assert refresh_token.type == "refresh"
 
     response = await applicant_client.post("auth/refresh", headers=refresh_session_headers(applicant_client))
     assert response.status_code == 200
 
-    new_access_token = response.json()["access token"]
-    new_access_token_payload = security._decode_token(new_access_token)
+    new_access_token = security._decode_token(applicant_client.cookies.get("access_token"))
 
-    assert new_access_token_payload.jti != old_access_token_payload.jti
+    assert new_access_token.jti != old_access_token.jti
 
 
 @pytest.mark.asyncio
@@ -109,7 +104,7 @@ async def test_logout_revokes_token(applicant_client, client):
 
 @pytest.mark.asyncio
 async def test_logout_twice(applicant_client):
-    old_token = {"Cookie": f"access_token={applicant_client.cookies.get('token')}"}
+    old_token = {"Cookie": f"access_token={applicant_client.cookies.get('access_token')}"}
 
     first_response = await applicant_client.post("auth/logout")
     assert first_response.status_code == 200
