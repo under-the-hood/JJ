@@ -7,6 +7,12 @@ from tests.fixtures.users import access_session_headers, refresh_session_headers
 
 
 @pytest.mark.asyncio
+async def test_login(applicant_client, client, valid_login_payload):
+    response = await client.post("/auth/login", json=valid_login_payload)
+    assert response.status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_logout(tenant_client):
     assert tenant_client.cookies.get("access_token") is not None
     assert tenant_client.cookies.get("csrf_access_token") is not None
@@ -19,9 +25,9 @@ async def test_logout(tenant_client):
 
 
 @pytest.mark.asyncio
-async def test_login_with_wrong_password(client):
+async def test_login_with_wrong_password(client, valid_login_payload):
     login = {
-        "email": "applicant_account@example.com",
+        **valid_login_payload,
         "password": "wrong_password"
     }
 
@@ -30,10 +36,10 @@ async def test_login_with_wrong_password(client):
 
 
 @pytest.mark.asyncio
-async def test_login_with_nonexistent_email(client):
+async def test_login_with_nonexistent_email(client, valid_login_payload):
     login = {
-        "email": "nonexistent_email@example.com",
-        "password": "12345678"
+        **valid_login_payload,
+        "email": "nonexistent_email@example.com"
     }
 
     response = await client.post("/auth/login", json=login)
@@ -41,13 +47,8 @@ async def test_login_with_nonexistent_email(client):
 
 
 @pytest.mark.asyncio
-async def test_refresh(applicant_client):
-    login = {
-        "email": "applicant_account@example.com",
-        "password": "12345678"
-    }
-
-    response = await applicant_client.post("/auth/login", json=login)
+async def test_refresh(applicant_client, valid_login_payload):
+    response = await applicant_client.post("/auth/login", json=valid_login_payload)
     assert response.status_code == 200
 
     data = response.json()

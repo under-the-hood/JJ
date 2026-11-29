@@ -21,6 +21,13 @@ def valid_user_payload():
         }
 
 @pytest.fixture
+def valid_login_payload():
+    return {
+        "email": "applicant_account@example.com",
+        "password": "12345678"
+    }
+
+@pytest.fixture
 def valid_update_user_payload():
     return {
         "new_name": "Artur",

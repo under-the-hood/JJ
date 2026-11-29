@@ -2,8 +2,10 @@ import pytest
 
 
 @pytest.mark.asyncio
-async def test_create_user(tenant_client):
-    assert tenant_client.headers.get("Authorization") is not None
+async def test_register(client, valid_user_payload):
+    response = await client.post("/users/register", json=valid_user_payload)
+    assert response.status_code == 200
+    assert response.json()["message"] == "User was created"
 
 
 @pytest.mark.asyncio
