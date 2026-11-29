@@ -81,6 +81,19 @@ async def test_refresh_access_token_works(applicant_client):
 
 
 @pytest.mark.asyncio
+async def test_refresh_updates_access_csrf_cookie(applicant_client):
+    old_csrf = applicant_client.cookies.get("csrf_access_token")
+    assert old_csrf is not None
+
+    response = await applicant_client.post("/auth/refresh", headers=refresh_session_headers(applicant_client))
+    assert response.status_code == 200
+    
+    new_csrf = applicant_client.cookies.get("csrf_access_token")
+    assert new_csrf is not None
+    assert old_csrf != new_csrf
+
+
+@pytest.mark.asyncio
 async def test_logout_revokes_token(applicant_client, client):
     headers = access_session_headers(applicant_client)
 
