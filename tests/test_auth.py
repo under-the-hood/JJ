@@ -82,10 +82,28 @@ async def test_refresh_updates_access_csrf_cookie(applicant_client):
 
     response = await applicant_client.post("/auth/refresh", headers=refresh_session_headers(applicant_client))
     assert response.status_code == 200
-    
+
     new_csrf = applicant_client.cookies.get("csrf_access_token")
     assert new_csrf is not None
     assert old_csrf != new_csrf
+
+
+@pytest.mark.asyncio
+async def test_refresh_without_token(client):
+    response = await client.post("/auth/refresh")
+    assert response.status_code == 401
+    assert response.json()["error_type"] == "MissingTokenError"
+
+
+@pytest.mark.asyncio
+async def test_refresh_with_invalid_token(applicant_client):
+    headers = {
+        **refresh_session_headers(applicant_client),
+        "Cookie": "refresh_token=garbage"
+    }
+    response = await applicant_client.post("/auth/refresh", headers=headers)
+    assert response.status_code == 422
+    assert response.json()["error_type"] == "JWTDecodeError"
 
 
 @pytest.mark.asyncio
@@ -118,7 +136,6 @@ async def test_logout_with_invalid_token(applicant_client):
     token = {
         "Cookie": "access_token=garbage"
     }
-
     response = await applicant_client.post("/auth/logout", headers=token)
     assert response.status_code == 200
 
