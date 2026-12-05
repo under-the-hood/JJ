@@ -124,13 +124,34 @@ async def test_refresh_with_access_token(applicant_client):
         "Cookie": f"refresh_token={applicant_client.cookies.get('access_token')}"
     }
     response = await applicant_client.post("/auth/refresh", headers=headers)
-    print(response.json())
     assert response.status_code == 401
     assert response.json()["error_type"] == "RefreshTokenRequiredError"
 
 
 @pytest.mark.asyncio
-async def test_logout_revokes_token(applicant_client, client):
+async def test_refresh_without_csrf_token(applicant_client, client):
+    headers = {
+        "Cookie": f"refresh_token={applicant_client.cookies.get('refresh_token')}"
+    }
+    response = await client.post("/auth/refresh", headers=headers)
+    assert response.status_code == 401
+    assert response.json()["error_type"] == "MissingTokenError"
+
+
+@pytest.mark.asyncio
+async def test_logout_revokes_refresh_token(applicant_client, client):
+    headers = refresh_session_headers(applicant_client)
+
+    response = await applicant_client.post("/auth/logout")
+    assert response.status_code == 200
+
+    response = await client.post("/auth/refresh", headers=headers)
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Token has been revoked"
+
+
+@pytest.mark.asyncio
+async def test_logout_revokes_access_token(applicant_client, client):
     headers = access_session_headers(applicant_client)
 
     response = await applicant_client.get("/users/me", headers=headers)
