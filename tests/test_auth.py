@@ -107,6 +107,29 @@ async def test_refresh_with_invalid_token(applicant_client):
 
 
 @pytest.mark.asyncio
+async def test_refresh_with_expired_token(applicant_client):
+    expired = security.create_refresh_token(uid="1", expiry=timedelta(seconds=-5))
+    headers = {
+        **refresh_session_headers(applicant_client),
+        "Cookie": f"refresh_token={expired}"
+    }
+    response = await applicant_client.post("/auth/refresh", headers=headers)
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_refresh_with_access_token(applicant_client):
+    headers = {
+        **access_session_headers(applicant_client),
+        "Cookie": f"refresh_token={applicant_client.cookies.get('access_token')}"
+    }
+    response = await applicant_client.post("/auth/refresh", headers=headers)
+    print(response.json())
+    assert response.status_code == 401
+    assert response.json()["error_type"] == "RefreshTokenRequiredError"
+
+
+@pytest.mark.asyncio
 async def test_logout_revokes_token(applicant_client, client):
     headers = access_session_headers(applicant_client)
 
