@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.backend.core.auth import security
 from app.backend.helpers.auth import revoke_token
+from app.backend.helpers.user import get_user
 from app.backend.models.user import User
 from app.backend.schemas.user import Login
 from app.backend.utils.hash import pwd_context
@@ -24,7 +25,9 @@ async def login(session: AsyncSession, data: Login):
     return access_token, refresh_token
 
 
-async def refresh(payload: TokenPayload, redis: Redis):
+async def refresh(session: AsyncSession, payload: TokenPayload, redis: Redis):
+    await get_user(session, int(payload.sub))
+    
     if await redis.exists(f"blacklist:{payload.jti}"):
         raise HTTPException(status_code=401, detail="Token has been revoked")
 

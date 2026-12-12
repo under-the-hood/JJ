@@ -25,8 +25,8 @@ async def login(session: session_dep, data: Login, response: Response):
 
 
 @router.post("/refresh")
-async def refresh(response: Response, payload: TokenPayload = Depends(security.refresh_token_required), redis: Redis = Depends(get_redis)):
-    access_token = await auth_service.refresh(payload=payload, redis=redis)
+async def refresh(session: session_dep, response: Response, payload: TokenPayload = Depends(security.refresh_token_required), redis: Redis = Depends(get_redis)):
+    access_token = await auth_service.refresh(session=session, payload=payload, redis=redis)
     security.set_access_cookies(access_token, response=response)
     return {"success": True}
 

@@ -165,6 +165,18 @@ async def test_logout_revokes_access_token(applicant_client, client):
 
 
 @pytest.mark.asyncio
+async def test_refresh_nonexistent_user(client):
+    token = security.create_refresh_token(uid="99999")
+    headers = {
+        "Cookie": f"refresh_token={token}",
+        "X-CSRF-TOKEN": security._decode_token(token).csrf
+    }
+    response = await client.post("/auth/refresh", headers=headers)
+    assert response.status_code == 404
+    assert response.json()["detail"] == "User not found"
+
+
+@pytest.mark.asyncio
 async def test_logout_twice(applicant_client):
     old_token = {"Cookie": f"access_token={applicant_client.cookies.get('access_token')}"}
 
