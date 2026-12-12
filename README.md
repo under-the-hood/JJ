@@ -46,7 +46,7 @@ Running with Docker
 
 Copy .prod.env.example to .prod.env and fill in the values, set DB_HOST to db. Then run:
 
-docker compose -p jj-web up --build
+docker compose -p jj-web --project-directory . -f docker/backend.yml -f docker/nginx.yml -f docker/monitoring.yml up --build -d
 
 This starts the API, Postgres, Redis, RabbitMQ, Celery worker and Flower, Meilisearch, Nginx, MailDev, and the monitoring stack. Migrations run automatically on backend startup.
 

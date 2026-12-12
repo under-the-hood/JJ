@@ -13,7 +13,7 @@ services:
       - "5672:5672"
       - "15672:15672"
     env_file:
-      - ../../.dev.env
+      - .dev.env
 
   maildev:
     image: maildev/maildev
@@ -36,7 +36,7 @@ services:
     ports:
       - "7700:7700"
     env_file:
-      - ../../.dev.env
+      - .dev.env
     environment:
       MEILI_HTTP_ADDR: 0.0.0.0:7700
 
