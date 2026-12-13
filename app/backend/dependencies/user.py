@@ -2,8 +2,8 @@ from fastapi import Depends, HTTPException
 
 from app.backend.database.database import session_dep
 from app.backend.dependencies.auth import get_user_token
-from app.backend.models.user import Role
 from app.backend.helpers.user import get_user
+from app.backend.models.user import Role
 
 
 async def check_admin(session: session_dep, admin_id: int = Depends(get_user_token)):

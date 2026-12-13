@@ -27,7 +27,7 @@ async def login(session: AsyncSession, data: Login):
 
 async def refresh(session: AsyncSession, payload: TokenPayload, redis: Redis):
     await get_user(session, int(payload.sub))
-    
+
     if await redis.exists(f"blacklist:{payload.jti}"):
         raise HTTPException(status_code=401, detail="Token has been revoked")
 
