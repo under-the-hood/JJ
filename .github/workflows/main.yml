@@ -25,6 +25,7 @@ env:
   GF_SECURITY_ADMIN_PASSWORD: test_grafana_password
   MEILI_MASTER_KEY: meili_master_key
   MEILI_HTTP_ADDR: meili_addr
+  FLOWER_BASIC_AUTH: flower_basic_auth
 
 jobs:
 
