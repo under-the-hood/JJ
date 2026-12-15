@@ -18,12 +18,47 @@ function formatDetail(detail) {
   return JSON.stringify(detail);
 }
 
-async function api(method, path, body) {
+function getCookie(name) {
+  const prefix = name + "=";
+  const part = document.cookie.split("; ").find(c => c.startsWith(prefix));
+  return part ? decodeURIComponent(part.slice(prefix.length)) : null;
+}
+
+// Several requests can get a 401 at the same moment: they all share one refresh call.
+let refreshInFlight = null;
+
+function refreshSession() {
+  if (!refreshInFlight) {
+    refreshInFlight = fetch(API_BASE + "/auth/refresh", {
+      method: "POST",
+      credentials: "include",
+      headers: { "X-CSRF-TOKEN": getCookie("csrf_refresh_token") || "" },
+    })
+      .then(res => res.ok)
+      .catch(() => false)
+      .finally(() => { refreshInFlight = null; });
+  }
+  return refreshInFlight;
+}
+
+function sessionExpired() {
+  // Only react if the user was signed in during this page session (not on the first load).
+  if (!state.user) return;
+  state.user = null;
+  toast("Session expired, please sign in again", "error");
+  setView("login");
+}
+
+async function api(method, path, body, retried = false) {
   const opts = {
     method,
     credentials: "include",
     headers: {},
   };
+  // The server requires the CSRF value from the cookie in a header. It is read on every
+  // request because /auth/refresh issues a new one.
+  const csrf = getCookie("csrf_access_token");
+  if (csrf) opts.headers["X-CSRF-TOKEN"] = csrf;
   if (body !== undefined) {
     opts.headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(body);
@@ -31,6 +66,16 @@ async function api(method, path, body) {
   const res = await fetch(API_BASE + path, opts);
   let data = null;
   try { data = await res.json(); } catch (e) { /* no body */ }
+
+  // Access token expired: refresh it once and repeat the request.
+  // No csrf_refresh_token cookie means there is no session to refresh.
+  if (res.status === 401 && !retried && !path.startsWith("/auth/") && getCookie("csrf_refresh_token")) {
+    if (await refreshSession()) return api(method, path, body, true);
+    sessionExpired();
+    const expired = new ApiError("Session expired", 401, data);
+    expired.handled = true;
+    throw expired;
+  }
 
   if (!res.ok) {
     const message = formatDetail(data && data.detail) || (data && data.message) || `Error ${res.status}`;
@@ -81,6 +126,7 @@ function toast(message, type = "success") {
 }
 
 function reportError(err) {
+  if (err && err.handled) return;
   console.error(err);
   toast(err.message || "Something went wrong", "error");
 }
@@ -185,6 +231,7 @@ async function setView(view) {
       default: renderHome();
     }
   } catch (err) {
+    if (err.handled) return;
     reportError(err);
     app.innerHTML = `<div class="empty-state">Failed to load the page</div>`;
   }
@@ -200,8 +247,15 @@ async function fetchMe() {
   }
 }
 
-async function logout() {
+// Revokes the tokens on the server and clears the cookies. If it fails (for example the
+// session is already gone) the local state is cleared anyway.
+async function endSession() {
+  try { await post("/auth/logout"); } catch (e) { /* nothing to revoke */ }
   state.user = null;
+}
+
+async function logout() {
+  await endSession();
   toast("You have been logged out");
   setView("home");
 }
@@ -240,7 +294,7 @@ function renderLogin() {
     const email = document.getElementById("email").value.trim();
     const password = document.getElementById("password").value;
     try {
-      await post("/users/login", { email, password });
+      await post("/auth/login", { email, password });
       await fetchMe();
       toast("Welcome");
       setView(defaultViewForRole(state.user.role));
@@ -1050,7 +1104,7 @@ async function deleteMyResponse(id) {
   document.getElementById("cancelD").onclick = closeModal;
   document.getElementById("confirmD").onclick = async () => {
     try {
-      await del("/responses" + qs({ response_id: id }));
+      await del(`/responses/${id}`);
       toast("Application deleted");
       closeModal();
       await loadMyResponses();
@@ -1058,153 +1112,96 @@ async function deleteMyResponse(id) {
   };
 }
 
-/* ====================== mailbox (MailDev) ====================== */
+/* ====================== mailbox ====================== */
+const mailState = { offset: 0, limit: 10, mails: [] };
+
 async function renderMailbox() {
   const app = document.getElementById("app");
+  mailState.offset = 0;
   app.innerHTML = `
     <div class="view">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
         <div>
           <h2 class="section-title" style="margin:0;">Mail</h2>
         </div>
-        <div style="display:flex; gap:8px;">
-          <button class="btn btn-glass btn-sm" id="refreshMail">Refresh</button>
-          <button class="btn btn-danger btn-sm" id="clearMail">Clear My Mail</button>
-        </div>
+        <button class="btn btn-glass btn-sm" id="refreshMail">Refresh</button>
       </div>
       <div id="mailList"></div>
     </div>`;
 
   document.getElementById("refreshMail").onclick = loadMailbox;
-  document.getElementById("clearMail").onclick = clearMailbox;
   await loadMailbox();
-}
-
-function isMailForCurrentUser(email) {
-  const currentAddress = (state.user && state.user.email || "").trim().toLowerCase();
-  return (email.to || []).some(recipient =>
-    String(recipient.address || "").trim().toLowerCase() === currentAddress
-  );
-}
-
-function visibleMailboxEmails(allEmails) {
-  return allEmails.filter(isMailForCurrentUser);
 }
 
 async function loadMailbox() {
   const list = document.getElementById("mailList");
   list.innerHTML = `<div class="center" style="padding:40px;"><div class="spinner"></div></div>`;
   try {
-    const res = await fetch("/mail/email", { credentials: "include" });
-    if (!res.ok) throw new Error(`Error ${res.status}`);
-    const allEmails = await res.json();
-    // MailDev is a shared development inbox. Keep each user's view private in
-    // the UI by showing only messages addressed to the signed-in user.
-    const emails = visibleMailboxEmails(allEmails);
+    const res = await get("/mails/my" + qs({ limit: mailState.limit, offset: mailState.offset }));
+    const mails = res.mails || [];
+    mailState.mails = mails;
 
-    if (!emails.length) {
+    if (!mails.length && mailState.offset === 0) {
       list.innerHTML = `<div class="empty-state">No emails yet</div>`;
       return;
     }
+    if (!mails.length) {
+      // The page after the last one: go back.
+      mailState.offset = Math.max(0, mailState.offset - mailState.limit);
+      await loadMailbox();
+      return;
+    }
 
-    emails.sort((a, b) => new Date(b.time) - new Date(a.time));
-    list.innerHTML = emails.map(e => `
-      <div class="card glass" data-id="${e.id}" style="cursor:pointer; margin-bottom:12px;">
-        <div class="card-top">
-          <div>
-            <h3 style="margin-bottom:2px;">${escapeHtml(e.subject || "(no subject)")}</h3>
-            <div class="muted" style="font-size:13px;">
-              From: ${escapeHtml(formatMailAddr(e.from))} → To: ${escapeHtml(formatMailAddr(e.to))}
-            </div>
-          </div>
-          <div class="muted" style="font-size:12px; white-space:nowrap;">${formatMailDate(e.time)}</div>
+    // The server does not return the total, so a full page means there may be a next one.
+    const hasNext = mails.length === mailState.limit;
+    const page = Math.floor(mailState.offset / mailState.limit) + 1;
+
+    list.innerHTML = mails.map(m => `
+      <div class="card glass" data-id="${m.id}" style="cursor:pointer; margin-bottom:12px;">
+        <h3 style="margin-bottom:4px;">${escapeHtml(m.subject || "(no subject)")}</h3>
+        <div class="muted" style="font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(mailPreview(m.body))}</div>
+      </div>`).join("") + `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:16px;">
+        <span class="muted" style="font-size:13px;">Page ${page}</span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-glass btn-sm" id="mailPrev" ${mailState.offset <= 0 ? "disabled" : ""}>Previous</button>
+          <button class="btn btn-glass btn-sm" id="mailNext" ${hasNext ? "" : "disabled"}>Next</button>
         </div>
-      </div>`).join("");
+      </div>`;
 
     list.querySelectorAll(".card[data-id]").forEach(card => {
       card.onclick = () => openMailModal(card.dataset.id);
     });
+    document.getElementById("mailPrev").onclick = () => {
+      mailState.offset = Math.max(0, mailState.offset - mailState.limit);
+      loadMailbox();
+    };
+    document.getElementById("mailNext").onclick = () => {
+      mailState.offset += mailState.limit;
+      loadMailbox();
+    };
   } catch (err) {
     reportError(err);
-    list.innerHTML = `<div class="empty-state">Failed to load emails - check if MailDev is running</div>`;
+    list.innerHTML = `<div class="empty-state">Failed to load emails</div>`;
   }
 }
 
-async function clearMailbox() {
-  openModal(`
-    <h2>Clear your mailbox?</h2>
-    <p class="muted">Only emails addressed to your account will be deleted.</p>
-    <div class="modal-actions">
-      <button class="btn btn-glass" id="cancelClear">Cancel</button>
-      <button class="btn btn-danger" id="confirmClear">Clear My Mail</button>
-    </div>`);
-  document.getElementById("cancelClear").onclick = closeModal;
-  document.getElementById("confirmClear").onclick = async () => {
-    const button = document.getElementById("confirmClear");
-    button.disabled = true;
-    try {
-      const res = await fetch("/mail/email", { credentials: "include" });
-      if (!res.ok) throw new Error(`Error ${res.status}`);
-      // Even administrators must only delete messages addressed to their own
-      // account; the admin's broader read view must not affect this action.
-      const emails = (await res.json()).filter(isMailForCurrentUser);
-
-      // Delete the already filtered message ids one by one. MailDev has a
-      // shared store, so never use its global "delete all" endpoint here.
-      const results = await Promise.all(
-        emails.map(email => fetch(`/mail/email/${encodeURIComponent(email.id)}`, {
-          method: "DELETE",
-          credentials: "include",
-        }))
-      );
-      const failed = results.find(result => !result.ok);
-      if (failed) throw new Error(`Error ${failed.status}`);
-
-      toast(emails.length ? "Your mailbox was cleared" : "Your mailbox is already empty");
-      closeModal();
-      await loadMailbox();
-    } catch (err) {
-      reportError(err);
-      button.disabled = false;
-    }
-  };
+function mailPreview(body) {
+  return String(body || "").replace(/\s+/g, " ").trim();
 }
 
-async function openMailModal(id) {
+function openMailModal(id) {
+  const mail = mailState.mails.find(m => String(m.id) === String(id));
+  if (!mail) return;
   openModal(`
     <h2>Email Message</h2>
-    <div id="mailDetail" class="center" style="padding:30px;"><div class="spinner"></div></div>
+    <div class="field"><label>Subject</label><div>${escapeHtml(mail.subject || "(no subject)")}</div></div>
+    <div class="field">
+      <label>Message Body</label>
+      <div style="white-space:pre-wrap; background:rgba(255,255,255,0.6); border-radius:14px; padding:16px; border:1px solid rgba(120,120,128,0.22);">${escapeHtml(mail.body || "(empty)")}</div>
+    </div>
     <div class="modal-actions"><button class="btn btn-glass" id="closeMail">Close</button></div>`);
   document.getElementById("closeMail").onclick = closeModal;
-
-  try {
-    const res = await fetch(`/mail/email/${id}`, { credentials: "include" });
-    if (!res.ok) throw new Error(`Error ${res.status}`);
-    const email = await res.json();
-
-    const detail = document.getElementById("mailDetail");
-    detail.className = "";
-    detail.removeAttribute("style");
-    detail.innerHTML = `
-      <div class="field"><label>From</label><div>${escapeHtml(formatMailAddr(email.from))}</div></div>
-      <div class="field"><label>To</label><div>${escapeHtml(formatMailAddr(email.to))}</div></div>
-      <div class="field"><label>Subject</label><div>${escapeHtml(email.subject || "(no subject)")}</div></div>
-      <div class="field">
-        <label>Message Body</label>
-        <div style="white-space:pre-wrap; background:rgba(255,255,255,0.6); border-radius:14px; padding:16px; border:1px solid rgba(120,120,128,0.22);">${escapeHtml(email.text || "(empty)")}</div>
-      </div>`;
-  } catch (err) {
-    reportError(err);
-    document.getElementById("mailDetail").innerHTML = `<div class="empty-state">Failed to load email</div>`;
-  }
-}
-
-function formatMailAddr(arr) {
-  if (!arr || !arr.length) return "—";
-  return arr.map(a => a.name ? `${a.name} <${a.address}>` : a.address).join(", ");
-}
-function formatMailDate(d) {
-  try { return new Date(d).toLocaleString("en-US"); } catch (e) { return d; }
 }
 
 /* ====================== admin ====================== */
@@ -1480,7 +1477,7 @@ async function loadAdminVacancies(host) {
     if (btn.dataset.act === "delete") {
       btn.onclick = () => confirmDelete(
         "Delete Vacancy?", "This action cannot be undone.",
-        () => del(`/admin/vacancies/${v.id}`).then(() => toast("Vacancy deleted"))
+        () => del(`/vacancies/${v.id}`).then(() => toast("Vacancy deleted"))
       );
     }
   });
@@ -1501,7 +1498,7 @@ function openAdminVacancyForm(v) {
   document.getElementById("cancelAV").onclick = closeModal;
   document.getElementById("saveAV").onclick = async () => {
     try {
-      await patch(`/admin/vacancies/${v.id}`, {
+      await patch(`/vacancies/${v.id}`, {
         new_title: document.getElementById("avTitle").value.trim(),
         new_city: document.getElementById("avCity").value.trim(),
         new_compensation: parseInt(document.getElementById("avComp").value, 10),
@@ -1553,7 +1550,7 @@ async function loadAdminResumes(host) {
     if (btn.dataset.act === "delete") {
       btn.onclick = () => confirmDelete(
         "Delete Resume?", "This action cannot be undone.",
-        () => del(`/admin/resumes/${r.id}`).then(() => toast("Resume deleted"))
+        () => del(`/resumes/${r.id}`).then(() => toast("Resume deleted"))
       );
     }
   });
@@ -1575,7 +1572,7 @@ function openAdminResumeForm(r) {
   document.getElementById("cancelAR").onclick = closeModal;
   document.getElementById("saveAR").onclick = async () => {
     try {
-      await patch(`/admin/resumes/${r.id}`, {
+      await patch(`/resumes/${r.id}`, {
         new_title: document.getElementById("arTitle").value.trim(),
         new_city: document.getElementById("arCity").value.trim(),
         new_stack: document.getElementById("arStack").value.trim(),
@@ -1667,7 +1664,7 @@ async function loadAdminResponses(host) {
   host.querySelectorAll("button[data-act]").forEach(btn => {
     btn.onclick = () => confirmDelete(
       "Delete Application?", "This action cannot be undone.",
-      () => del(`/admin/responses/${btn.dataset.id}`).then(() => toast("Application deleted"))
+      () => del(`/responses/${btn.dataset.id}`).then(() => toast("Application deleted"))
     );
   });
   wireResponsesSearch(host);
@@ -1728,7 +1725,7 @@ async function renderProfile() {
     try {
       await api("DELETE", "/users/me", { password: document.getElementById("delPass").value });
       toast("Account deleted");
-      state.user = null;
+      await endSession();
       setView("home");
     } catch (err) { reportError(err); }
   };
