@@ -17,7 +17,7 @@ from app.backend.models.user import User
 from app.backend.models.vacancy import Vacancy
 from app.backend.schemas.response import ResponseSchema, SearchResponses, SetStatus
 
-router = APIRouter(prefix="/responses", tags=["Response"])
+router = APIRouter(prefix="/responses", tags=["Responses"])
 
 response_limiter = rate_limiter_factory("/responses/vacancies/{vacancy_id}", 5, 60)
 

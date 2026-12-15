@@ -16,7 +16,7 @@ from app.backend.schemas.invitations import (
     SetStatus,
 )
 
-router = APIRouter(prefix="/invitations", tags=["Invitation"])
+router = APIRouter(prefix="/invitations", tags=["Invitations"])
 
 invitation_limit = rate_limiter_factory("/invitations/interview/{resume_id}", 5, 20)
 

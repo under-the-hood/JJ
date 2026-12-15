@@ -10,7 +10,8 @@ from app.backend.models.user import User
 from app.backend.models.vacancy import Vacancy
 from app.backend.schemas.vacancy import CreateVacancy, EditVacancy
 
-router = APIRouter(prefix="/vacancies", tags=["Vacancy"])
+router = APIRouter(prefix="/vacancies", tags=["Vacancies"])
+
 
 create_vacancy_limit = rate_limiter_factory("/vacancies", 5, 60)
 

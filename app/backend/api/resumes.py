@@ -10,7 +10,7 @@ from app.backend.models.resume import Resume
 from app.backend.models.user import User
 from app.backend.schemas.resume import CreateResume, EditResume
 
-router = APIRouter(prefix="/resumes", tags=["Resume"])
+router = APIRouter(prefix="/resumes", tags=["Resumes"])
 
 create_resume_limit = rate_limiter_factory("/resumes", 5, 60)
 
