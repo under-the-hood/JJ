@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 
-import app.backend.services.search as search_service
+import app.backend.services.search as service
 from app.backend.dependencies.resume import check_applicant_or_admin
 from app.backend.dependencies.vacancy import check_tenant_or_admin
 from app.backend.helpers.rate_limiter import rate_limiter_factory
@@ -13,7 +13,7 @@ search_resumes_limiter = rate_limiter_factory("/search/resumes", 5, 60)
 
 @router.get('/resumes', dependencies=[Depends(search_resumes_limiter)])
 async def search_resumes(data: SearchResumes = Depends(), current_user: User = Depends(check_tenant_or_admin)):
-    all_resumes, total  = await search_service.search_resumes(data=data, current_user=current_user)
+    all_resumes, total  = await service.search_resumes(data=data, current_user=current_user)
     return {"resumes": all_resumes, "total": total}
 
 
@@ -21,5 +21,5 @@ search_vacancy_limiter = rate_limiter_factory("/search/vacancies", 5, 60)
 
 @router.get('/vacancies', dependencies=[Depends(search_vacancy_limiter)])
 async def search_vacancies(data: SearchVacancies = Depends(), current_user: User = Depends(check_applicant_or_admin)):
-    all_vacancies, total = await search_service.search_vacancies(data=data, current_user=current_user)
+    all_vacancies, total = await service.search_vacancies(data=data, current_user=current_user)
     return {"vacancies": all_vacancies, "total": total}

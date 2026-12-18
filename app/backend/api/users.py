@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from redis.asyncio import Redis
 
-import app.backend.services.users as user_service
+import app.backend.services.users as service
 from app.backend.database.database import session_dep
 from app.backend.database.redis_database import get_redis
 from app.backend.dependencies.password import (
@@ -24,7 +24,7 @@ register_limit = rate_limiter_factory_by_ip("/users/register", 3, 300)
 
 @router.post('/register', dependencies=[Depends(register_limit)])
 async def register(session: session_dep, data: CreateUser = Depends(validate_user_registration), redis: Redis = Depends(get_redis)):
-    user = await user_service.register(session=session, data=data, redis=redis)
+    user = await service.register(session=session, data=data, redis=redis)
     return {'message': 'User was created', "user": user}
 
 
@@ -32,7 +32,7 @@ get_info_limit = rate_limiter_factory("/users/me", 30, 60)
 
 @router.get('/me', dependencies=[Depends(get_info_limit)])
 async def get_info(current_user: User = Depends(check_user), redis: Redis = Depends(get_redis)):
-    info, source = await user_service.get_info(current_user=current_user, redis=redis)
+    info, source = await service.get_info(current_user=current_user, redis=redis)
     return {"info": info, "source": source}
 
 
@@ -40,17 +40,17 @@ password_limit = rate_limiter_factory("/users/me/password", 3, 300)
 
 @router.patch('/me/password', dependencies=[Depends(password_limit)])
 async def update_password(session: session_dep, data: EditPassword = Depends(validate_edit_password), current_user: User = Depends(check_user), redis: Redis = Depends(get_redis)):
-    await user_service.update_password(session=session, data=data, current_user=current_user, redis=redis)
+    await service.update_password(session=session, data=data, current_user=current_user, redis=redis)
     return {'message': 'Password was changed'}
 
 
 @router.patch('/me/name')
 async def update_name(session: session_dep, data: EditName, current_user: User = Depends(check_user), redis: Redis = Depends(get_redis)):
-    user = await user_service.update_name(session=session, data=data, current_user=current_user, redis=redis)
+    user = await service.update_name(session=session, data=data, current_user=current_user, redis=redis)
     return {'message': 'Name was changed', "user": user}
 
 
 @router.delete('/me')
 async def delete_user(session: session_dep, data: Delete = Depends(validate_delete_user), current_user: User = Depends(check_user), redis: Redis = Depends(get_redis)):
-    await user_service.delete_user(session=session, data=data, current_user=current_user, redis=redis)
+    await service.delete_user(session=session, data=data, current_user=current_user, redis=redis)
     return {'message': 'Account was deleted', "user_id": current_user.id}
