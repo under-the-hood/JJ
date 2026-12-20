@@ -22,17 +22,13 @@ async def check_limit(rate_limiter: RateLimiter, key_suffix: str, endpoint: str,
 
 def rate_limiter_factory(endpoint: str, max_requests: int, window_seconds: int):
     async def dependency(rate_limiter: Annotated[RateLimiter, Depends(get_rate_limiter)], user_id: User = Depends(get_user_token)):
-
         await check_limit(rate_limiter, user_id, endpoint, max_requests, window_seconds)
 
     return dependency
 
 
 def get_client_ip(request: Request) -> str:
-    forwarded_for = request.headers.get("x-forwarded-for")
-    if forwarded_for:
-        return forwarded_for.split(",")[0].strip()
-    return request.client.host
+    return request.headers.get("x-real-ip") or request.client.host
 
 def rate_limiter_factory_by_ip(endpoint: str, max_requests: int, window_seconds: int):
     async def dependency(request: Request, rate_limiter: Annotated[RateLimiter, Depends(get_rate_limiter)]):

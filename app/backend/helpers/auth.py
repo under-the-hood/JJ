@@ -15,5 +15,5 @@ async def revoke_token(token: str | None, redis: Redis):
 
         if payload is not None:
             ttl = int(payload.exp.timestamp() - time.time())
-            if ttl > 0:     #if the TTL has not expired
+            if ttl > 0:     # if the TTL has not expired
                 await redis.set(f"blacklist:{payload.jti}", "1", ex=ttl)

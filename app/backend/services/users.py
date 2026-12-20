@@ -47,7 +47,7 @@ async def get_info(current_user: User, redis: Redis):
     cache_key = get_cache_key("user", current_user.id, "profile")
     cached_info = await redis.get(cache_key)
 
-    #If info about user have in cache, return cached info
+    # If info about user have in cache, return cached info
     if cached_info:
         validated_info = info_adapter.validate_json(cached_info)
         info = info_adapter.dump_python(validated_info, mode="json")
@@ -56,7 +56,7 @@ async def get_info(current_user: User, redis: Redis):
     validated_info = info_adapter.validate_python(current_user)
     info = info_adapter.dump_python(validated_info, mode="json")
 
-    #Else save info about user in cache on 1 hour
+    # Else save info about user in cache on 1 hour
     await redis.set(cache_key, json.dumps(info), 3600)
 
     return info, "db"

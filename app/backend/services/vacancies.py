@@ -45,8 +45,8 @@ async def get_my_vacancies(session: AsyncSession, current_user: User, redis: Red
     query = await session.execute(select(Vacancy).where(Vacancy.tenant_id == current_user.id))
     vacancies = query.scalars().all()
 
-    validated_vacancies = vacancy_list_adapter.validate_python(vacancies)   #Orm -> pydantic
-    vacancies_data = vacancy_list_adapter.dump_python(validated_vacancies, mode="json")    #pydantic -> json
+    validated_vacancies = vacancy_list_adapter.validate_python(vacancies)   # Orm -> pydantic
+    vacancies_data = vacancy_list_adapter.dump_python(validated_vacancies, mode="json")    # pydantic -> json
 
     await redis.set(cache_key, json.dumps(vacancies_data), 3600)
 

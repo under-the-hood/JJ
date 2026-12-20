@@ -24,7 +24,9 @@ async def login(session: session_dep, data: Login, response: Response):
     return {'message': 'Login succesfull'}
 
 
-@router.post("/refresh")
+refresh_limit = rate_limiter_factory_by_ip("/auth/refresh", 30, 60)
+
+@router.post("/refresh", dependencies=[Depends(refresh_limit)])
 async def refresh(session: session_dep, response: Response, payload: TokenPayload = Depends(security.refresh_token_required), redis: Redis = Depends(get_redis)):
     access_token = await service.refresh(session=session, payload=payload, redis=redis)
     security.set_access_cookies(access_token, response=response)

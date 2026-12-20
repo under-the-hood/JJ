@@ -16,7 +16,7 @@ async def register_and_login(client, role, email, session):
 
     await client.post("/users/register", json=new_user)
 
-    #Change role in database for admin
+    # Change role in database for admin
     if role == "admin":
         await session.execute(update(User).where(User.email == email).values(role = "admin"))
         await session.flush()
