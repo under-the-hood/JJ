@@ -14,7 +14,6 @@ async def test_get_info_about_user(tenant_client):
     assert response.status_code == 200
 
     data = response.json()
-
     assert data["info"]["email"] == "tenant_account@example.com"
     assert isinstance(data["info"]["id"], int)
 
