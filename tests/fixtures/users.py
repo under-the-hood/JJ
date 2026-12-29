@@ -28,6 +28,14 @@ def valid_login_payload():
     }
 
 @pytest.fixture
+def valid_password_payload():
+    return {
+        "old_password": "12345678",
+        "new_password": "12345678",
+        "repeat_new_password": "12345678"
+    }
+
+@pytest.fixture
 def valid_update_user_payload():
     return {
         "new_name": "Artur",

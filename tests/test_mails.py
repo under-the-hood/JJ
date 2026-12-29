@@ -48,14 +48,8 @@ async def test_get_mails_of_another_user(applicant_client, tenant_client):
 
 
 @pytest.mark.asyncio
-async def test_get_mails_with_limit_and_offset(applicant_client):
-    new_password = {
-        "old_password": "12345678",
-        "new_password": "12345678",
-        "repeat_new_password": "12345678"
-    }
-
-    response = await applicant_client.patch("/users/me/password", json=new_password)
+async def test_get_mails_with_limit_and_offset(applicant_client, valid_password_payload):
+    response = await applicant_client.patch("/users/me/password", json=valid_password_payload)
     assert response.status_code == 200
 
     response = await applicant_client.get("/mails/my", params={"limit": 1})

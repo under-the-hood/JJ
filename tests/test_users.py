@@ -19,15 +19,8 @@ async def test_get_info_about_user(tenant_client):
 
 
 @pytest.mark.asyncio
-async def test_update_password(tenant_client):
-    new_password = {
-        "old_password": "12345678",
-        "new_password": "12345678",
-        "repeat_new_password": "12345678"
-    }
-
-    response = await tenant_client.patch("/users/me/password", json=new_password)
-
+async def test_update_password(tenant_client, valid_password_payload):
+    response = await tenant_client.patch("/users/me/password", json=valid_password_payload)
     assert response.status_code == 200
 
 
@@ -102,11 +95,10 @@ async def test_get_current_user_without_auth(client):
 
 
 @pytest.mark.asyncio
-async def test_update_password_with_wrong_old_password(applicant_client):
+async def test_update_password_with_wrong_old_password(applicant_client, valid_password_payload):
     update_password = {
-        "old_password": "wrong_old_password",
-        "new_password": "123456789",
-        "repeat_new_password": "123456789"
+        **valid_password_payload,
+        "old_password": "wrong_old_password"
     }
 
     response = await applicant_client.patch("/users/me/password", json=update_password)
@@ -114,10 +106,9 @@ async def test_update_password_with_wrong_old_password(applicant_client):
 
 
 @pytest.mark.asyncio
-async def test_update_password_with_mismatched_new_passwords(applicant_client):
+async def test_update_password_with_mismatched_new_passwords(applicant_client, valid_password_payload):
     update_password = {
-        "old_password": "12345678",
-        "new_password": "new_password",
+        **valid_password_payload,
         "repeat_new_password": "mismatched_new_password"
     }
 
