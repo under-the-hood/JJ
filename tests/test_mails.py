@@ -45,3 +45,29 @@ async def test_get_mails_of_another_user(applicant_client, tenant_client):
 
     assert all(mail["recipient_id"] == applicant_data["id"] for mail in applicant_mails)
     assert all(mail["recipient_id"] == tenant_data["id"] for mail in tenant_mails)
+
+
+@pytest.mark.asyncio
+async def test_get_mails_with_limit_and_offset(applicant_client):
+    new_password = {
+        "old_password": "12345678",
+        "new_password": "12345678",
+        "repeat_new_password": "12345678"
+    }
+
+    response = await applicant_client.patch("/users/me/password", json=new_password)
+    assert response.status_code == 200
+
+    response = await applicant_client.get("/mails/my", params={"limit": 1})
+    assert response.status_code == 200
+
+    data = response.json()
+    assert len(data["mails"]) == 1
+    assert data["mails"][0]["subject"] == "Your password has been changed"
+
+    response = await applicant_client.get("/mails/my", params={"limit": 1, "offset": 1})
+    assert response.status_code == 200
+
+    data = response.json()
+    assert len(data["mails"]) == 1
+    assert data["mails"][0]["subject"] == "Welcome to JJ!"
