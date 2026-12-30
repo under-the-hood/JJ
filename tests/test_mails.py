@@ -65,3 +65,14 @@ async def test_get_mails_with_limit_and_offset(applicant_client, valid_password_
     data = response.json()
     assert len(data["mails"]) == 1
     assert data["mails"][0]["subject"] == "Welcome to JJ!"
+
+
+@pytest.mark.asyncio
+async def test_get_mails_with_offset_out_of_range(applicant_client):
+    response = await applicant_client.get("/mails/my")
+    assert response.status_code == 200
+    assert len(response.json()["mails"]) > 0
+
+    second_response = await applicant_client.get("/mails/my", params={"offset": len(response.json()["mails"])+1})
+    assert second_response.status_code == 200
+    assert second_response.json()["mails"] == []
