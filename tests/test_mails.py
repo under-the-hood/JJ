@@ -76,3 +76,17 @@ async def test_get_mails_with_offset_out_of_range(applicant_client):
     second_response = await applicant_client.get("/mails/my", params={"offset": len(response.json()["mails"])+1})
     assert second_response.status_code == 200
     assert second_response.json()["mails"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "limit, offset, expected_status_code",
+    [
+        (0, 0, 422),
+        (101, 0, 422),
+        (1, -1, 422)
+    ]
+)
+async def test_get_mails_with_invalid_limit_and_offset(applicant_client, limit, offset, expected_status_code):
+    response = await applicant_client.get("/mails/my", params={"limit": limit, "offset": offset})
+    assert response.status_code == expected_status_code
